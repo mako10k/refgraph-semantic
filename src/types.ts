@@ -5,6 +5,9 @@ export type ObjectID = CID & { readonly [objectIdBrand]: true }
 
 export type Scalar = null | boolean | number | string | Uint8Array | CID
 export type IpldValue = Scalar | readonly IpldValue[] | { readonly [key: string]: IpldValue }
+export type CidFreeScalar = Exclude<Scalar, CID>
+export type CidFreeIpldValue =
+  CidFreeScalar | readonly CidFreeIpldValue[] | { readonly [key: string]: CidFreeIpldValue }
 
 export interface Selector {
   readonly path: readonly (string | number)[]
@@ -13,7 +16,7 @@ export interface Selector {
 export interface MappingEntry {
   readonly source: Selector
   readonly target: Selector
-  readonly mode?: IpldValue
+  readonly mode?: CidFreeIpldValue
 }
 
 export interface ObjectRecord {
@@ -23,13 +26,16 @@ export interface ObjectRecord {
   readonly links: readonly CID[]
 }
 
-export interface LinkRecord {
+export interface RelationRecord {
   readonly version: 1
   readonly profile: ObjectID
   readonly target: ObjectID
   readonly mapping?: readonly MappingEntry[]
-  readonly attributes?: IpldValue
+  readonly attributes?: CidFreeIpldValue
 }
+
+/** Compatibility alias for the v0.1 LinkRecord name. */
+export type LinkRecord = RelationRecord
 
 export interface ProfileContent {
   readonly kind: 'refgraph-semantic/profile'
@@ -38,15 +44,44 @@ export interface ProfileContent {
   readonly extends: readonly ObjectID[]
 }
 
-export interface SemanticLink {
+export interface RelationOccurrence {
   readonly source: ObjectID
-  readonly id: CID
-  readonly record: LinkRecord
+  readonly relation: CID
+  readonly target: ObjectID
+  readonly record: RelationRecord
 }
+
+/** Compatibility view for the v0.1 SemanticLink name and id field. */
+export interface SemanticLink extends RelationOccurrence {
+  readonly id: CID
+}
+
+export type ProfileValidationInput =
+  | { readonly kind: 'object'; readonly object: ObjectRecord; readonly content: unknown }
+  | { readonly kind: 'relation'; readonly relation: RelationRecord }
+
+export interface ValidationDiagnostic {
+  readonly code: string
+  readonly path: string
+  readonly message: string
+}
+
+export type ProfileValidator = (input: ProfileValidationInput) => readonly ValidationDiagnostic[]
+
+export type ProfileValidationResult =
+  | { readonly status: 'valid'; readonly profile: ObjectID }
+  | { readonly status: 'unknown-profile'; readonly profile: ObjectID }
+  | {
+      readonly status: 'invalid'
+      readonly profile: ObjectID
+      readonly diagnostics: readonly ValidationDiagnostic[]
+    }
 
 export type Query =
   | { readonly type: 'links-from'; readonly object: ObjectID }
   | { readonly type: 'links-to'; readonly object: ObjectID }
+  | { readonly type: 'relations-from'; readonly object: ObjectID }
+  | { readonly type: 'relations-to'; readonly object: ObjectID }
   | {
       readonly type: 'objects-derived-from'
       readonly object: ObjectID

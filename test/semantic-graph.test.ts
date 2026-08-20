@@ -107,6 +107,16 @@ describe('global semantic view', () => {
 
     expect((await graph.linksFrom(child))[0]?.record.target.equals(parent)).toBe(true)
     expect((await graph.linksTo(parent))[0]?.source.equals(child)).toBe(true)
+    expect((await graph.relationsFrom(child))[0]).toMatchObject({
+      source: child,
+      relation,
+      target: parent,
+    })
+    expect((await graph.relationsTo(parent))[0]).toMatchObject({
+      source: child,
+      relation,
+      target: parent,
+    })
     expect(await graph.profileIsA(revisionOf, derivedFrom)).toBe(true)
     expect((await graph.objectsDerivedFrom(parent, derivedFrom)).map(String)).toEqual([
       String(child),
@@ -151,6 +161,27 @@ describe('global semantic view', () => {
     )
   })
 
+  test('rejects CIDs recursively inside relation attributes and mapping modes', async () => {
+    const graph = setup()
+    const p = await profile(graph, 'relation')
+    await expect(
+      graph.putRelation({
+        version: 1,
+        profile: p,
+        target: p,
+        attributes: { nested: [p as never] },
+      }),
+    ).rejects.toMatchObject({ code: 'CID_NOT_ALLOWED' })
+    await expect(
+      graph.putRelation({
+        version: 1,
+        profile: p,
+        target: p,
+        mapping: [{ source: { path: [] }, target: { path: [] }, mode: p as never }],
+      }),
+    ).rejects.toMatchObject({ code: 'CID_NOT_ALLOWED' })
+  })
+
   test('rejects malformed object and link envelopes with stable diagnostics', () => {
     expectSemanticError(() => decodeObjectRecord({ version: 2, links: [] }), 'MALFORMED_OBJECT')
     expectSemanticError(
@@ -181,6 +212,120 @@ describe('global semantic view', () => {
       ],
     })
     expect(first.equals(second)).toBe(true)
+  })
+
+  test('keeps runtime profile validation outside object identity', async () => {
+    const graph = setup()
+    const objectProfile = await profile(graph, 'validated-object')
+    const content = await graph.core.putValue({ title: 42 })
+    const object = await graph.putObject({
+      version: 1,
+      profile: objectProfile,
+      content,
+      links: [],
+    })
+
+    expect(await graph.validateObject(object)).toEqual({
+      status: 'unknown-profile',
+      profile: objectProfile,
+    })
+    graph.profiles.register(objectProfile, (input) => {
+      if (input.kind !== 'object')
+        return [{ code: 'WRONG_KIND', path: '', message: 'expected object input' }]
+      return [
+        { code: 'TITLE_TYPE', path: '/title', message: 'title must be a string' },
+        { code: 'TITLE_TYPE', path: '/title', message: 'title must be a string' },
+      ]
+    })
+    expect(await graph.validateObject(object)).toEqual({
+      status: 'invalid',
+      profile: objectProfile,
+      diagnostics: [{ code: 'TITLE_TYPE', path: '/title', message: 'title must be a string' }],
+    })
+    expect(
+      (
+        await graph.putObject({
+          version: 1,
+          profile: objectProfile,
+          content,
+          links: [],
+        })
+      ).equals(object),
+    ).toBe(true)
+  })
+
+  test('validates relation records through an exact runtime profile', async () => {
+    const graph = setup()
+    const relationProfile = await profile(graph, 'validated-relation')
+    const relation = await graph.putRelation({
+      version: 1,
+      profile: relationProfile,
+      target: relationProfile,
+      attributes: { operation: 'derive' },
+    })
+    expect(await graph.validateRelation(relation)).toMatchObject({
+      status: 'unknown-profile',
+      profile: relationProfile,
+    })
+    graph.profiles.register(relationProfile, (input) =>
+      input.kind === 'relation'
+        ? []
+        : [{ code: 'WRONG_KIND', path: '', message: 'expected relation input' }],
+    )
+    expect(await graph.validateRelation(relation)).toEqual({
+      status: 'valid',
+      profile: relationProfile,
+    })
+  })
+
+  test('models merge and split as relation occurrences without selecting a result', async () => {
+    const graph = setup()
+    const objectProfile = await profile(graph, 'object')
+    const derivedFrom = await profile(graph, 'derived-from')
+    const makeObject = async (label: string, relations: readonly CID[] = []): Promise<ObjectID> => {
+      const content = await graph.core.putValue({ label })
+      return graph.putObject({
+        version: 1,
+        profile: objectProfile,
+        content,
+        links: relations,
+      })
+    }
+
+    const left = await makeObject('left')
+    const right = await makeObject('right')
+    const fromLeft = await graph.putRelation({
+      version: 1,
+      profile: derivedFrom,
+      target: left,
+      mapping: [{ source: { path: ['combined', 0] }, target: { path: [] }, mode: 'merge' }],
+    })
+    const fromRight = await graph.putRelation({
+      version: 1,
+      profile: derivedFrom,
+      target: right,
+      mapping: [{ source: { path: ['combined', 1] }, target: { path: [] }, mode: 'merge' }],
+    })
+    const merged = await makeObject('merged', [fromRight, fromLeft])
+    expect((await graph.objectsDerivedFrom(left, derivedFrom)).map(String)).toEqual([
+      String(merged),
+    ])
+    expect((await graph.objectsDerivedFrom(right, derivedFrom)).map(String)).toEqual([
+      String(merged),
+    ])
+
+    const original = await makeObject('original')
+    const splitRelation = await graph.putRelation({
+      version: 1,
+      profile: derivedFrom,
+      target: original,
+      attributes: { operation: 'split' },
+    })
+    const first = await makeObject('first', [splitRelation])
+    const second = await makeObject('second', [splitRelation])
+    expect((await graph.objectsDerivedFrom(original, derivedFrom)).map(String)).toEqual(
+      [first, second].map(String).sort(),
+    )
   })
 })
 

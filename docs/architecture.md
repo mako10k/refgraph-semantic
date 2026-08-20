@@ -28,28 +28,39 @@ ObjectRecord {
   version: 1
   profile: Link<Profile Object>
   content: Link<Content>
-  links: sorted unique List<Link<LinkRecord>>
+  links: sorted unique List<Link<RelationRecord>>
 }
 
-LinkRecord {
+RelationRecord {
   version: 1
   profile: Link<Relation Profile Object>
   target: Link<Target Object>
-  mapping?: sorted List<{ source: Selector, target: Selector, mode?: IPLD Value }>
-  attributes?: IPLD Value
+  mapping?: sorted List<{ source: Selector, target: Selector, mode?: CID-free IPLD Value }>
+  attributes?: CID-free IPLD Value
 }
 ```
 
-The Object attaching a LinkRecord is its source. Adding `source` to LinkRecord would duplicate and
-potentially contradict that canonical fact.
+The Object attaching a RelationRecord is its source. The semantic edge returned by queries is
+`RelationOccurrence = (source ObjectID, relation CID, target ObjectID)`. Adding `source` to the
+record would duplicate and potentially contradict that canonical fact. `LinkRecord` and
+`SemanticLink` remain compatibility names for the initial v0.1 surface, not additional entities.
+
+Relation attributes and mapping modes reject CIDs recursively. Because core treats every DAG-CBOR
+CID as a structural edge, CID-bearing references must be introduced only through explicit semantic
+schema fields.
 
 ## Profiles
 
 A profile is ordinary Object content whose immutable payload has kind
 `refgraph-semantic/profile`, a name, and a sorted unique `extends` list. `profileIsA` walks that list
 transitively with visited and active sets, so malformed cycles fail rather than recurse forever.
-Profile identity and bootstrapping policy are deployment/fixture concerns; there is no mutable
-registry in this layer.
+Profile identity and bootstrapping policy are deployment/fixture concerns; there is no persisted
+profile registry in this layer.
+
+Executable validators live in a runtime-only `ProfileRegistry`. Validation returns `valid`,
+`invalid` with sorted stable diagnostics, or `unknown-profile`. A structurally readable Object or
+Relation with an unknown Profile is not described as validated. Adding a validator can change a
+validation result but cannot change stored bytes, ObjectID, or Relation CID.
 
 `Seal`, `Transformation`, and `Selector` can be modeled by profiles and content. They are not engine
 entities. In particular, `revision-of` is a relation profile extending `derived-from`.

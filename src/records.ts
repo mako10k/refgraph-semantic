@@ -2,12 +2,12 @@ import * as dagCbor from '@ipld/dag-cbor'
 import { CID } from 'multiformats/cid'
 import { SemanticError, type SemanticErrorCode } from './errors.js'
 import type {
-  IpldValue,
-  LinkRecord,
+  CidFreeIpldValue,
   MappingEntry,
   ObjectID,
   ObjectRecord,
   ProfileContent,
+  RelationRecord,
   Selector,
 } from './types.js'
 
@@ -42,13 +42,14 @@ export function decodeObjectRecord(value: unknown): ObjectRecord {
   })
 }
 
-export function normalizeLinkRecord(input: LinkRecord): LinkRecord {
+export function normalizeRelationRecord(input: RelationRecord): RelationRecord {
   if (input.version !== 1) fail('MALFORMED_LINK', 'version must be 1')
   const profile = requireCid(input.profile, 'MALFORMED_LINK', 'profile') as ObjectID
   const target = requireCid(input.target, 'MALFORMED_LINK', 'target') as ObjectID
   const mapping = input.mapping?.map(normalizeMappingEntry)
   if (mapping !== undefined) mapping.sort(compareMapping)
-  if (input.attributes !== undefined) validateIpld(input.attributes, 'attributes', 'MALFORMED_LINK')
+  if (input.attributes !== undefined)
+    validateCidFreeIpld(input.attributes, 'attributes', 'MALFORMED_LINK')
   return {
     version: 1,
     profile,
@@ -58,18 +59,24 @@ export function normalizeLinkRecord(input: LinkRecord): LinkRecord {
   }
 }
 
-export function decodeLinkRecord(value: unknown): LinkRecord {
+export function decodeRelationRecord(value: unknown): RelationRecord {
   if (!isRecord(value)) fail('MALFORMED_LINK', 'record must be a map')
   if (value.mapping !== undefined && !Array.isArray(value.mapping))
     fail('MALFORMED_MAPPING', 'mapping must be an array')
-  return normalizeLinkRecord({
+  return normalizeRelationRecord({
     version: value.version as 1,
     profile: value.profile as ObjectID,
     target: value.target as ObjectID,
     ...(value.mapping === undefined ? {} : { mapping: value.mapping as readonly MappingEntry[] }),
-    ...(value.attributes === undefined ? {} : { attributes: value.attributes as IpldValue }),
+    ...(value.attributes === undefined ? {} : { attributes: value.attributes as CidFreeIpldValue }),
   })
 }
+
+/** Compatibility alias for the v0.1 function name. */
+export const normalizeLinkRecord = normalizeRelationRecord
+
+/** Compatibility alias for the v0.1 function name. */
+export const decodeLinkRecord = decodeRelationRecord
 
 export function normalizeProfileContent(input: ProfileContent): ProfileContent {
   if (input.kind !== 'refgraph-semantic/profile') fail('MALFORMED_PROFILE', 'kind is invalid')
@@ -100,7 +107,7 @@ function normalizeMappingEntry(value: MappingEntry, index: number): MappingEntry
   const source = normalizeSelector(value.source, `mapping[${index}].source`)
   const target = normalizeSelector(value.target, `mapping[${index}].target`)
   if (value.mode !== undefined)
-    validateIpld(value.mode, `mapping[${index}].mode`, 'MALFORMED_MAPPING')
+    validateCidFreeIpld(value.mode, `mapping[${index}].mode`, 'MALFORMED_MAPPING')
   return { source, target, ...(value.mode === undefined ? {} : { mode: value.mode }) }
 }
 
@@ -118,31 +125,32 @@ function normalizeSelector(value: Selector, path: string): Selector {
   return { path: segments as (string | number)[] }
 }
 
-function validateIpld(
+function validateCidFreeIpld(
   value: unknown,
   path: string,
-  code: SemanticErrorCode,
-): asserts value is IpldValue {
+  malformedCode: SemanticErrorCode,
+): asserts value is CidFreeIpldValue {
+  if (CID.asCID(value) !== null) fail('CID_NOT_ALLOWED', `${path} must not contain a CID`)
   if (
     value === null ||
     typeof value === 'string' ||
     typeof value === 'boolean' ||
     (typeof value === 'number' && Number.isFinite(value)) ||
-    value instanceof Uint8Array ||
-    CID.asCID(value) !== null
+    value instanceof Uint8Array
   )
     return
   if (Array.isArray(value)) {
     value.forEach((item, index) => {
-      validateIpld(item, `${path}[${index}]`, code)
+      validateCidFreeIpld(item, `${path}[${index}]`, malformedCode)
     })
     return
   }
   if (isRecord(value)) {
-    for (const [key, item] of Object.entries(value)) validateIpld(item, `${path}.${key}`, code)
+    for (const [key, item] of Object.entries(value))
+      validateCidFreeIpld(item, `${path}.${key}`, malformedCode)
     return
   }
-  fail(code, `${path} is not an IPLD value`)
+  fail(malformedCode, `${path} is not an IPLD value`)
 }
 
 function requireCid(value: unknown, code: SemanticErrorCode, path: string): CID {

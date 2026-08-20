@@ -4,9 +4,10 @@
 [`refgraph-core`](https://github.com/mako10k/refgraph-core). It stores immutable Object and Link
 envelopes in the same IPLD graph and derives semantic views from structural links.
 
-The initial API provides canonical Object/Link records, branded `ObjectID`, immutable Profile
-content with transitive `extends`, `linksFrom`, `linksTo`, and `objectsDerivedFrom`. Query input is a
-typed AST; no string language is implied.
+The initial API provides canonical Object/Relation records, branded `ObjectID`, immutable Profile
+content with transitive `extends`, runtime-only profile validation, `relationsFrom`, `relationsTo`,
+and `objectsDerivedFrom`. Relation attributes and mapping modes are CID-free so only explicit schema
+fields add structural graph edges. Query input is a typed AST; no string language is implied.
 
 ```ts
 import { MemoryBlockStore, RefGraph } from '@mako10k/refgraph-core'
@@ -29,7 +30,7 @@ copy or modify core.
 
 ## Boundaries
 
-This repository owns Object, Link, Profile specialization, semantic queries, and a replaceable
+This repository owns Object, Relation, RelationOccurrence, Profile specialization, semantic queries, and a replaceable
 semantic-index boundary. It does not own authorization, principals, grants, namespaces, mutable
 refs, HTTP/MCP APIs, SealGraph stale/impact/frontier logic, or a string DSL.
 
