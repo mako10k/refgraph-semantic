@@ -2,7 +2,14 @@ import { MemoryBlockStore, RefGraph } from '@mako10k/refgraph-core'
 import { CID } from 'multiformats/cid'
 import { identity } from 'multiformats/hashes/identity'
 import { describe, expect, test } from 'vitest'
-import { SemanticError, SemanticGraph, objectId, type ObjectID } from '../src/index.js'
+import {
+  SemanticError,
+  SemanticGraph,
+  decodeLinkRecord,
+  decodeObjectRecord,
+  objectId,
+  type ObjectID,
+} from '../src/index.js'
 
 function setup(): SemanticGraph {
   return new SemanticGraph(new RefGraph({ blocks: new MemoryBlockStore() }))
@@ -122,6 +129,13 @@ describe('global semantic view', () => {
     ).rejects.toMatchObject({ code: 'MALFORMED_PROFILE' })
   })
 
+  test('fails closed when profile inheritance is cyclic', async () => {
+    const graph = new SemanticGraph(new CyclicProfileGraph())
+    await expect(graph.profileIsA(cycleA, unrelatedProfile)).rejects.toMatchObject({
+      code: 'PROFILE_CYCLE',
+    })
+  })
+
   test('rejects malformed mappings with stable diagnostics', async () => {
     const graph = setup()
     const p = await profile(graph, 'relation')
@@ -134,6 +148,14 @@ describe('global semantic view', () => {
       }),
     ).rejects.toEqual(
       expect.objectContaining<Partial<SemanticError>>({ code: 'MALFORMED_MAPPING' }),
+    )
+  })
+
+  test('rejects malformed object and link envelopes with stable diagnostics', () => {
+    expectSemanticError(() => decodeObjectRecord({ version: 2, links: [] }), 'MALFORMED_OBJECT')
+    expectSemanticError(
+      () => decodeLinkRecord({ version: 1, profile: metaProfile }),
+      'MALFORMED_LINK',
     )
   })
 
@@ -161,3 +183,55 @@ describe('global semantic view', () => {
     expect(first.equals(second)).toBe(true)
   })
 })
+
+const cycleA = syntheticObjectId(21)
+const cycleB = syntheticObjectId(22)
+const cycleAContent = syntheticCid(23)
+const cycleBContent = syntheticCid(24)
+const unrelatedProfile = syntheticObjectId(25)
+
+class CyclicProfileGraph extends RefGraph {
+  constructor() {
+    super({ blocks: new MemoryBlockStore() })
+  }
+
+  override async getValue(cid: CID): Promise<unknown> {
+    if (cid.equals(cycleA))
+      return { version: 1, profile: metaProfile, content: cycleAContent, links: [] }
+    if (cid.equals(cycleB))
+      return { version: 1, profile: metaProfile, content: cycleBContent, links: [] }
+    if (cid.equals(cycleAContent))
+      return {
+        kind: 'refgraph-semantic/profile',
+        version: 1,
+        name: 'cycle-a',
+        extends: [cycleB],
+      }
+    if (cid.equals(cycleBContent))
+      return {
+        kind: 'refgraph-semantic/profile',
+        version: 1,
+        name: 'cycle-b',
+        extends: [cycleA],
+      }
+    return super.getValue(cid)
+  }
+}
+
+function syntheticObjectId(value: number): ObjectID {
+  return objectId(syntheticCid(value))
+}
+
+function syntheticCid(value: number): CID {
+  return CID.createV1(0x71, identity.digest(new Uint8Array([value])))
+}
+
+function expectSemanticError(action: () => unknown, code: SemanticError['code']): void {
+  try {
+    action()
+    throw new Error(`expected ${code}`)
+  } catch (error) {
+    expect(error).toBeInstanceOf(SemanticError)
+    expect((error as SemanticError).code).toBe(code)
+  }
+}
