@@ -1,11 +1,9 @@
 export { SemanticError } from './errors.js'
 export type { SemanticErrorCode } from './errors.js'
 export {
-  decodeLinkRecord,
   decodeObjectRecord,
   decodeProfileContent,
   decodeRelationRecord,
-  normalizeLinkRecord,
   normalizeObjectRecord,
   normalizeProfileContent,
   normalizeRelationRecord,
@@ -18,12 +16,12 @@ export type {
   CidFreeIpldValue,
   CidFreeScalar,
   IpldValue,
-  LinkRecord,
   MappingEntry,
   ObjectID,
   ObjectRecord,
   ProfileContent,
   ProfileValidationInput,
+  ProfileValidationDiagnostic,
   ProfileValidationResult,
   ProfileValidator,
   Query,
@@ -32,6 +30,6 @@ export type {
   Scalar,
   Selector,
   SemanticIndex,
-  SemanticLink,
+  ValidatedRelationOccurrence,
   ValidationDiagnostic,
 } from './types.js'

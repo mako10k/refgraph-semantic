@@ -3,6 +3,7 @@ import type {
   ObjectID,
   ProfileValidationInput,
   ProfileValidationResult,
+  ProfileValidationDiagnostic,
   ProfileValidator,
   ValidationDiagnostic,
 } from './types.js'
@@ -22,10 +23,20 @@ export class ProfileRegistry {
     return this.validators.has(profile.toString())
   }
 
-  validate(profile: ObjectID, input: ProfileValidationInput): ProfileValidationResult {
-    const validator = this.validators.get(profile.toString())
-    if (validator === undefined) return { status: 'unknown-profile', profile }
-    const diagnostics = normalizeDiagnostics(validator(input))
+  validate(
+    profile: ObjectID,
+    closure: readonly ObjectID[],
+    input: ProfileValidationInput,
+  ): ProfileValidationResult {
+    const missingProfiles = closure.filter(
+      (candidate) => !this.validators.has(candidate.toString()),
+    )
+    if (missingProfiles.length > 0) return { status: 'unknown-profile', profile, missingProfiles }
+    const diagnostics = closure.flatMap((validatorProfile) =>
+      normalizeDiagnostics(this.validators.get(validatorProfile.toString())!(input)).map(
+        (diagnostic): ProfileValidationDiagnostic => ({ ...diagnostic, validatorProfile }),
+      ),
+    )
     return diagnostics.length === 0
       ? { status: 'valid', profile }
       : { status: 'invalid', profile, diagnostics }

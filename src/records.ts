@@ -43,13 +43,13 @@ export function decodeObjectRecord(value: unknown): ObjectRecord {
 }
 
 export function normalizeRelationRecord(input: RelationRecord): RelationRecord {
-  if (input.version !== 1) fail('MALFORMED_LINK', 'version must be 1')
-  const profile = requireCid(input.profile, 'MALFORMED_LINK', 'profile') as ObjectID
-  const target = requireCid(input.target, 'MALFORMED_LINK', 'target') as ObjectID
+  if (input.version !== 1) fail('MALFORMED_RELATION', 'version must be 1')
+  const profile = requireCid(input.profile, 'MALFORMED_RELATION', 'profile') as ObjectID
+  const target = requireCid(input.target, 'MALFORMED_RELATION', 'target') as ObjectID
   const mapping = input.mapping?.map(normalizeMappingEntry)
   if (mapping !== undefined) mapping.sort(compareMapping)
   if (input.attributes !== undefined)
-    validateCidFreeIpld(input.attributes, 'attributes', 'MALFORMED_LINK')
+    validateCidFreeIpld(input.attributes, 'attributes', 'MALFORMED_RELATION')
   return {
     version: 1,
     profile,
@@ -60,7 +60,7 @@ export function normalizeRelationRecord(input: RelationRecord): RelationRecord {
 }
 
 export function decodeRelationRecord(value: unknown): RelationRecord {
-  if (!isRecord(value)) fail('MALFORMED_LINK', 'record must be a map')
+  if (!isRecord(value)) fail('MALFORMED_RELATION', 'record must be a map')
   if (value.mapping !== undefined && !Array.isArray(value.mapping))
     fail('MALFORMED_MAPPING', 'mapping must be an array')
   return normalizeRelationRecord({
@@ -71,12 +71,6 @@ export function decodeRelationRecord(value: unknown): RelationRecord {
     ...(value.attributes === undefined ? {} : { attributes: value.attributes as CidFreeIpldValue }),
   })
 }
-
-/** Compatibility alias for the v0.1 function name. */
-export const normalizeLinkRecord = normalizeRelationRecord
-
-/** Compatibility alias for the v0.1 function name. */
-export const decodeLinkRecord = decodeRelationRecord
 
 export function normalizeProfileContent(input: ProfileContent): ProfileContent {
   if (input.kind !== 'refgraph-semantic/profile') fail('MALFORMED_PROFILE', 'kind is invalid')

@@ -1,0 +1,337 @@
+project VALIDATION_PROJECTION:
+  version 8
+  title "Inheritance-aware validated semantic projection"
+  description "Remove the unreleased Link compatibility surface and implement deterministic Profile closure, base-first validator composition, and validation-aware RelationOccurrence projections. Preserve invalid and unknown facts explicitly. Keep identity unchanged and exclude access control, server protocols, persistent semantic indexes, repair, publication, and automatic result selection. Design acceptance, implementation, commit, push, and Issue mutation remain separately gated."
+  as_of 2026-08-20T18:35:00+09:00
+  duration_unit point
+  velocity 6p/1d
+  finish VALIDATION_PROJECTION_VERIFIED
+  goal_owner user
+  dag_owner user
+
+resource DEVELOPERS:
+  title "Semantic implementation capacity"
+  capacity 1
+
+resource REVIEWERS:
+  title "Design and boundary review capacity"
+  capacity 1
+
+milestone PLANNING_STARTED:
+  title "Validation projection planning started"
+  state reached
+
+milestone DESIGN_ACCEPTED:
+  title "Validation projection design explicitly accepted"
+  state reached
+
+milestone LEGACY_SURFACE_REMOVED:
+  title "Unreleased Link compatibility surface removed"
+  state reached
+
+milestone PROFILE_CLOSURE_READY:
+  title "Deterministic Profile closure implemented"
+  state reached
+
+milestone VALIDATOR_COMPOSITION_READY:
+  title "Inheritance-aware validator composition implemented"
+  state reached
+
+milestone IMPLEMENTATION_READY:
+  title "Breaking API and validation foundations integrated"
+  state reached
+
+milestone PROJECTION_READY:
+  title "Validation-aware RelationOccurrence projection implemented"
+  state reached
+
+milestone FIXTURES_READY:
+  title "Representative semantic fixtures verified"
+  state reached
+
+milestone VALIDATION_PROJECTION_VERIFIED:
+  title "Validation-aware projection slice verified"
+  state reached
+
+task ACCEPT_DESIGN PLANNING_STARTED -> DESIGN_ACCEPTED:
+  title "Review and explicitly accept the audited design contract"
+  description "Review docs/design/validation-aware-projection-audit.think, its clean llmthink structural audit, and semantic-audit support for D1. Confirm the breaking Relation-only surface, base-first validator composition, unknown-profile behavior, explicit invalid outcomes, identity boundary, and non-goals. Do not infer acceptance from this plan or the audit."
+  duration 1p
+  status done
+  priority 100
+  requires:
+    REVIEWERS 1
+
+task REMOVE_LINK_SURFACE DESIGN_ACCEPTED -> LEGACY_SURFACE_REMOVED:
+  title "Remove the unreleased Link compatibility API"
+  description "Delete LinkRecord, SemanticLink, putLink, getLink, linksFrom, linksTo, links-from, links-to, compatibility aliases, compatibility documentation, and obsolete tests. Keep only RelationRecord, RelationOccurrence, putRelation, getRelation, relationsFrom, relationsTo, and relation query forms."
+  duration 2p
+  status done
+  priority 90
+  requires:
+    DEVELOPERS 1
+
+task IMPLEMENT_PROFILE_CLOSURE DESIGN_ACCEPTED -> PROFILE_CLOSURE_READY:
+  title "Implement deterministic Profile closure resolution"
+  description "Resolve exact Profile and transitive extends with cycle-safe traversal, deterministic ancestor-before-descendant order, and diamond deduplication. Return every missing Profile explicitly and never persist closure state in canonical identity."
+  duration 3p
+  status done
+  priority 100
+  requires:
+    DEVELOPERS 1
+
+task COMPOSE_VALIDATORS PROFILE_CLOSURE_READY -> VALIDATOR_COMPOSITION_READY:
+  title "Compose validators across Profile inheritance"
+  description "Execute registered validators base-first exactly once, aggregate stable deterministic diagnostics with validator Profile attribution, and prevent valid status when the exact Profile or any ancestor is unknown. Keep runtime registry membership and output outside ObjectID and Relation CID."
+  duration 3p
+  status done
+  priority 100
+  requires:
+    DEVELOPERS 1
+
+gate LEGACY_API_GATE LEGACY_SURFACE_REMOVED -> IMPLEMENTATION_READY:
+  reason "Projection integration requires one canonical Relation-only public surface"
+
+gate VALIDATION_FOUNDATION_GATE VALIDATOR_COMPOSITION_READY -> IMPLEMENTATION_READY:
+  reason "Projection integration requires deterministic inheritance-aware validation"
+
+task IMPLEMENT_VALIDATED_PROJECTION IMPLEMENTATION_READY -> PROJECTION_READY:
+  title "Implement validation-aware RelationOccurrence projections"
+  description "Return each structural occurrence with separate source Object, Relation, and target Object validation outcomes. Preserve invalid and unknown facts without silent filtering, automatic repair, result selection, authorization, or global tenant filtering."
+  duration 4p
+  status done
+  priority 100
+  requires:
+    DEVELOPERS 1
+
+task VERIFY_REPRESENTATIVE_FIXTURES PROJECTION_READY -> FIXTURES_READY:
+  title "Verify inheritance and projection fixtures"
+  description "Cover revision-of extends derived-from, diamond inheritance, cycles, missing exact and ancestor Profiles, validator ordering and deduplication, merge, split, invalid source/relation/target combinations, stable query cardinality, and unchanged canonical identities."
+  duration 3p
+  status done
+  priority 100
+  requires:
+    DEVELOPERS 1
+    REVIEWERS 1
+
+task VERIFY_SLICE FIXTURES_READY -> VALIDATION_PROJECTION_VERIFIED:
+  title "Verify the complete validation projection slice"
+  description "Synchronize architecture, query model, README, AGENTS, exports, and package smoke. Run formatting, lint, strict typecheck, tests, build, package installation, and diff checks. Confirm no Link compatibility surface and no access, server, persistent index, repair, publication, or Issue mutation entered the slice."
+  duration 2p
+  status done
+  priority 100
+  requires:
+    DEVELOPERS 1
+    REVIEWERS 1
+work_event ACCEPT_DESIGN_DONE_20260820:
+  model 1
+  task ACCEPT_DESIGN
+  kind finish
+  occurred_at 2026-08-20T19:00:00+09:00
+
+work_event PROFILE_CLOSURE_DONE_20260820:
+  model 1
+  task IMPLEMENT_PROFILE_CLOSURE
+  kind finish
+  occurred_at 2026-08-20T19:04:00+09:00
+
+work_event VALIDATORS_DONE_20260820:
+  model 1
+  task COMPOSE_VALIDATORS
+  kind finish
+  occurred_at 2026-08-20T19:06:00+09:00
+
+work_event LINK_SURFACE_DONE_20260820:
+  model 1
+  task REMOVE_LINK_SURFACE
+  kind finish
+  occurred_at 2026-08-20T19:07:00+09:00
+
+work_event PROJECTION_DONE_20260820:
+  model 1
+  task IMPLEMENT_VALIDATED_PROJECTION
+  kind finish
+  occurred_at 2026-08-20T19:08:00+09:00
+
+work_event FIXTURES_DONE_20260820:
+  model 1
+  task VERIFY_REPRESENTATIVE_FIXTURES
+  kind finish
+  occurred_at 2026-08-20T19:09:00+09:00
+
+work_event SLICE_DONE_20260820:
+  model 1
+  task VERIFY_SLICE
+  kind finish
+  occurred_at 2026-08-20T19:10:00+09:00
+
+milestone_criterion_set PLANNING_ACCEPTANCE:
+  milestone PLANNING_STARTED
+  revision PLANNING_ACCEPTANCE_R2
+  commitment sha256:eaa7df74fbcfbe889be56f1be356dafcbe07c002d331f7b37ee3fba587bf0a05
+  criterion PLAN_EXISTS required artifact "Audited design and executable bounded plan exist"
+
+milestone_criterion_set DESIGN_ACCEPTANCE:
+  milestone DESIGN_ACCEPTED
+  revision DESIGN_ACCEPTANCE_R2
+  commitment sha256:246c0cd4e607c0470598f189274666405dc140aef392d0a61e4302de8408b896
+  criterion OWNER_DECISION required owner "Owner explicitly accepts D1 and the stated non-goals"
+
+milestone_criterion_set LEGACY_REMOVAL_ACCEPTANCE:
+  milestone LEGACY_SURFACE_REMOVED
+  revision LEGACY_REMOVAL_ACCEPTANCE_R2
+  commitment sha256:99f7b42b3a0b946d40b1f84b2a19a8dcd510d1865641d212a3cc3930f5e6e157
+  criterion LINK_ABSENT required command "All named Link compatibility exports queries docs and tests are absent"
+
+milestone_criterion_set PROFILE_CLOSURE_ACCEPTANCE:
+  milestone PROFILE_CLOSURE_READY
+  revision PROFILE_CLOSURE_ACCEPTANCE_R2
+  commitment sha256:302b7066ec959790159003669b3ad3491c23e1c8d6bc0a9ef4722c3ad9895bda
+  criterion CLOSURE_TESTED required test "Closure is deterministic cycle safe ancestor first and diamond deduplicated"
+
+milestone_criterion_set VALIDATOR_COMPOSITION_ACCEPTANCE:
+  milestone VALIDATOR_COMPOSITION_READY
+  revision VALIDATOR_COMPOSITION_ACCEPTANCE_R2
+  commitment sha256:2119842b0a10a5f489210cedd431c4fac0a58dc46b6fccad1cf8ca75e0ebd1c8
+  criterion VALIDATORS_TESTED required test "Validators run base first exactly once and unknown profiles prevent valid"
+
+milestone_criterion_set IMPLEMENTATION_FOUNDATION_ACCEPTANCE:
+  milestone IMPLEMENTATION_READY
+  revision IMPLEMENTATION_FOUNDATION_ACCEPTANCE_R2
+  commitment sha256:22d7cfc47cdccf58645a7eb737f01b049b4fb9d4b30cce940370699cb4d101a1
+  criterion FOUNDATIONS_JOINED required test "Relation only surface and validation foundation both pass verification"
+
+milestone_criterion_set PROJECTION_ACCEPTANCE:
+  milestone PROJECTION_READY
+  revision PROJECTION_ACCEPTANCE_R2
+  commitment sha256:eabfbb26f0db86af4d74cebf6f0e88f85f3e5904555334d0089c4362e160ea48
+  criterion OUTCOMES_EXPLICIT required test "Every occurrence preserves separate valid invalid or unknown outcomes"
+
+milestone_criterion_set FIXTURE_ACCEPTANCE:
+  milestone FIXTURES_READY
+  revision FIXTURE_ACCEPTANCE_R2
+  commitment sha256:a06ff0a02db4ca0e5830cf90e7f8bdac8d8ad678cc9e3b1a61816467b3646a5c
+  criterion FIXTURES_PASS required test "Representative inheritance validation and identity fixtures pass"
+
+milestone_criterion_set SLICE_ACCEPTANCE:
+  milestone VALIDATION_PROJECTION_VERIFIED
+  revision SLICE_ACCEPTANCE_R2
+  commitment sha256:3a171e410da559f6090a4f65e8e8ff2fecdac8b2c5ca2f5b52f56b4c2cc60693
+  criterion SLICE_PASSES required command "Formatting lint typecheck tests build package and boundary checks pass"
+
+milestone_acceptance_receipt RCPT_PLAN_20260820:
+  model 1
+  set PLANNING_ACCEPTANCE
+  set_commitment sha256:eaa7df74fbcfbe889be56f1be356dafcbe07c002d331f7b37ee3fba587bf0a05
+  criterion PLAN_EXISTS
+  criterion_commitment sha256:ca789316f24597040104598cd6a9507aed8fed53775b1f0679dd963b423f3750
+  action verify
+  evidence_kind artifact
+  evidence_reference "docs/design/validation-aware-projection-audit.think and plans/validation-aware-projection.pert"
+  evidence_revision none
+  verifier codex
+  occurred_at 2026-08-20T10:10:00Z
+
+milestone_acceptance_receipt RCPT_DESIGN_20260820:
+  model 1
+  set DESIGN_ACCEPTANCE
+  set_commitment sha256:246c0cd4e607c0470598f189274666405dc140aef392d0a61e4302de8408b896
+  criterion OWNER_DECISION
+  criterion_commitment sha256:16ed34937c207568825e74c520260d12308536351e8053289045c2d3ace727be
+  action verify
+  evidence_kind owner
+  evidence_reference "User instruction: proceed after audited design frontier"
+  evidence_revision none
+  verifier user
+  occurred_at 2026-08-20T10:10:00Z
+
+milestone_acceptance_receipt RCPT_LINK_ABSENT_20260820:
+  model 1
+  set LEGACY_REMOVAL_ACCEPTANCE
+  set_commitment sha256:99f7b42b3a0b946d40b1f84b2a19a8dcd510d1865641d212a3cc3930f5e6e157
+  criterion LINK_ABSENT
+  criterion_commitment sha256:ef82fbe9bce6119f34f82aaa9a9668b2b5ccfda96ec98e02d709d5d734207d98
+  action verify
+  evidence_kind command
+  evidence_reference "rg named legacy API over public source tests and documentation returned no matches"
+  evidence_revision none
+  verifier codex
+  occurred_at 2026-08-20T10:10:00Z
+
+milestone_acceptance_receipt RCPT_CLOSURE_20260820:
+  model 1
+  set PROFILE_CLOSURE_ACCEPTANCE
+  set_commitment sha256:302b7066ec959790159003669b3ad3491c23e1c8d6bc0a9ef4722c3ad9895bda
+  criterion CLOSURE_TESTED
+  criterion_commitment sha256:37fc7cf1925526d84a9b15e2d86e71257b90e69213dbef077659411dcc530757
+  action verify
+  evidence_kind test
+  evidence_reference "vitest diamond closure and cycle fixtures passed"
+  evidence_revision none
+  verifier codex
+  occurred_at 2026-08-20T10:10:00Z
+
+milestone_acceptance_receipt RCPT_VALIDATORS_20260820:
+  model 1
+  set VALIDATOR_COMPOSITION_ACCEPTANCE
+  set_commitment sha256:2119842b0a10a5f489210cedd431c4fac0a58dc46b6fccad1cf8ca75e0ebd1c8
+  criterion VALIDATORS_TESTED
+  criterion_commitment sha256:15fb2fd9816ab500c897c3774a9b88631547c52b81fa8be6e017e08f83e6d06b
+  action verify
+  evidence_kind test
+  evidence_reference "vitest inherited validators and unavailable ancestor fixtures passed"
+  evidence_revision none
+  verifier codex
+  occurred_at 2026-08-20T10:10:00Z
+
+milestone_acceptance_receipt RCPT_FOUNDATION_20260820:
+  model 1
+  set IMPLEMENTATION_FOUNDATION_ACCEPTANCE
+  set_commitment sha256:22d7cfc47cdccf58645a7eb737f01b049b4fb9d4b30cce940370699cb4d101a1
+  criterion FOUNDATIONS_JOINED
+  criterion_commitment sha256:556dfe3b28c4817c6acd75dfc796c275892cab525f849d09d5da5ef43c777d97
+  action verify
+  evidence_kind test
+  evidence_reference "npm run check passed with Relation-only validation foundation"
+  evidence_revision none
+  verifier codex
+  occurred_at 2026-08-20T10:10:00Z
+
+milestone_acceptance_receipt RCPT_PROJECTION_20260820:
+  model 1
+  set PROJECTION_ACCEPTANCE
+  set_commitment sha256:eabfbb26f0db86af4d74cebf6f0e88f85f3e5904555334d0089c4362e160ea48
+  criterion OUTCOMES_EXPLICIT
+  criterion_commitment sha256:430539244f71c6113dd594193b1afe4af87e11b968f68e1f748d29d86e2a2be7
+  action verify
+  evidence_kind test
+  evidence_reference "vitest invalid and unknown validated projection fixture passed"
+  evidence_revision none
+  verifier codex
+  occurred_at 2026-08-20T10:10:00Z
+
+milestone_acceptance_receipt RCPT_FIXTURES_20260820:
+  model 1
+  set FIXTURE_ACCEPTANCE
+  set_commitment sha256:a06ff0a02db4ca0e5830cf90e7f8bdac8d8ad678cc9e3b1a61816467b3646a5c
+  criterion FIXTURES_PASS
+  criterion_commitment sha256:c6c6fac36a6ef3178fb83c1c0b19b00bd8637c204579c2e445d2fffdbc881509
+  action verify
+  evidence_kind test
+  evidence_reference "vitest 15 tests passed"
+  evidence_revision none
+  verifier codex
+  occurred_at 2026-08-20T10:10:00Z
+
+milestone_acceptance_receipt RCPT_SLICE_20260820:
+  model 1
+  set SLICE_ACCEPTANCE
+  set_commitment sha256:3a171e410da559f6090a4f65e8e8ff2fecdac8b2c5ca2f5b52f56b4c2cc60693
+  criterion SLICE_PASSES
+  criterion_commitment sha256:a61bca1d255bd9aef656dbd2fdf6efa247ee0dfdd1efc363934bf893a371a827
+  action verify
+  evidence_kind command
+  evidence_reference "npm run check and git diff --check passed"
+  evidence_revision none
+  verifier codex
+  occurred_at 2026-08-20T10:10:00Z

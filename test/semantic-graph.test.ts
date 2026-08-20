@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import {
   SemanticError,
   SemanticGraph,
-  decodeLinkRecord,
+  decodeRelationRecord,
   decodeObjectRecord,
   objectId,
   type ObjectID,
@@ -32,14 +32,19 @@ async function profile(
 }
 
 describe('canonical records', () => {
-  test('equivalent object input and link order produce one ObjectID', async () => {
+  test('equivalent object input and relation order produce one ObjectID', async () => {
     const graph = setup()
     const objectProfile = await profile(graph, 'object')
     const relationProfile = await profile(graph, 'relation')
     const content = await graph.core.putValue({ hello: 'world' })
     const target = await graph.putObject({ version: 1, profile: objectProfile, content, links: [] })
-    const a = await graph.putLink({ version: 1, profile: relationProfile, target })
-    const b = await graph.putLink({ version: 1, profile: relationProfile, target, attributes: 'b' })
+    const a = await graph.putRelation({ version: 1, profile: relationProfile, target })
+    const b = await graph.putRelation({
+      version: 1,
+      profile: relationProfile,
+      target,
+      attributes: 'b',
+    })
     const first = await graph.putObject({
       version: 1,
       profile: objectProfile,
@@ -71,9 +76,9 @@ describe('canonical records', () => {
       ],
       attributes: { strategy: 'lossless' },
     }
-    const id = await graph.putLink(input)
-    const decoded = await graph.getLink(id)
-    expect(await graph.putLink(decoded)).toEqual(id)
+    const id = await graph.putRelation(input)
+    const decoded = await graph.getRelation(id)
+    expect(await graph.putRelation(decoded)).toEqual(id)
     expect(decoded.mapping).toHaveLength(2)
   })
 })
@@ -91,7 +96,7 @@ describe('global semantic view', () => {
       content: parentContent,
       links: [],
     })
-    const relation = await graph.putLink({
+    const relation = await graph.putRelation({
       version: 1,
       profile: revisionOf,
       target: parent,
@@ -105,8 +110,6 @@ describe('global semantic view', () => {
       links: [relation],
     })
 
-    expect((await graph.linksFrom(child))[0]?.record.target.equals(parent)).toBe(true)
-    expect((await graph.linksTo(parent))[0]?.source.equals(child)).toBe(true)
     expect((await graph.relationsFrom(child))[0]).toMatchObject({
       source: child,
       relation,
@@ -150,7 +153,7 @@ describe('global semantic view', () => {
     const graph = setup()
     const p = await profile(graph, 'relation')
     await expect(
-      graph.putLink({
+      graph.putRelation({
         version: 1,
         profile: p,
         target: p,
@@ -182,18 +185,18 @@ describe('global semantic view', () => {
     ).rejects.toMatchObject({ code: 'CID_NOT_ALLOWED' })
   })
 
-  test('rejects malformed object and link envelopes with stable diagnostics', () => {
+  test('rejects malformed object and relation envelopes with stable diagnostics', () => {
     expectSemanticError(() => decodeObjectRecord({ version: 2, links: [] }), 'MALFORMED_OBJECT')
     expectSemanticError(
-      () => decodeLinkRecord({ version: 1, profile: metaProfile }),
-      'MALFORMED_LINK',
+      () => decodeRelationRecord({ version: 1, profile: metaProfile }),
+      'MALFORMED_RELATION',
     )
   })
 
   test('canonicalizes mapping modes independently of map key order', async () => {
     const graph = setup()
     const p = await profile(graph, 'relation')
-    const first = await graph.putLink({
+    const first = await graph.putRelation({
       version: 1,
       profile: p,
       target: p,
@@ -202,7 +205,7 @@ describe('global semantic view', () => {
         { source: { path: ['a'] }, target: { path: [] }, mode: { beta: 2, alpha: 1 } },
       ],
     })
-    const second = await graph.putLink({
+    const second = await graph.putRelation({
       version: 1,
       profile: p,
       target: p,
@@ -228,6 +231,7 @@ describe('global semantic view', () => {
     expect(await graph.validateObject(object)).toEqual({
       status: 'unknown-profile',
       profile: objectProfile,
+      missingProfiles: [objectProfile],
     })
     graph.profiles.register(objectProfile, (input) => {
       if (input.kind !== 'object')
@@ -240,7 +244,14 @@ describe('global semantic view', () => {
     expect(await graph.validateObject(object)).toEqual({
       status: 'invalid',
       profile: objectProfile,
-      diagnostics: [{ code: 'TITLE_TYPE', path: '/title', message: 'title must be a string' }],
+      diagnostics: [
+        {
+          code: 'TITLE_TYPE',
+          path: '/title',
+          message: 'title must be a string',
+          validatorProfile: objectProfile,
+        },
+      ],
     })
     expect(
       (
@@ -266,6 +277,7 @@ describe('global semantic view', () => {
     expect(await graph.validateRelation(relation)).toMatchObject({
       status: 'unknown-profile',
       profile: relationProfile,
+      missingProfiles: [relationProfile],
     })
     graph.profiles.register(relationProfile, (input) =>
       input.kind === 'relation'
@@ -276,6 +288,95 @@ describe('global semantic view', () => {
       status: 'valid',
       profile: relationProfile,
     })
+  })
+
+  test('composes inherited validators base-first exactly once across a diamond', async () => {
+    const graph = setup()
+    const base = await profile(graph, 'base')
+    const left = await profile(graph, 'left', [base])
+    const right = await profile(graph, 'right', [base])
+    const derived = await profile(graph, 'derived', [right, left])
+    const calls: string[] = []
+    for (const [candidate, name] of [
+      [base, 'base'],
+      [left, 'left'],
+      [right, 'right'],
+      [derived, 'derived'],
+    ] as const)
+      graph.profiles.register(candidate, () => {
+        calls.push(name)
+        return []
+      })
+    const content = await graph.core.putValue({ value: 1 })
+    const object = await graph.putObject({ version: 1, profile: derived, content, links: [] })
+
+    expect(await graph.validateObject(object)).toEqual({ status: 'valid', profile: derived })
+    expect(calls[0]).toBe('base')
+    expect(calls.at(-1)).toBe('derived')
+    expect(calls.slice(1, -1).sort()).toEqual(['left', 'right'])
+    expect(calls).toHaveLength(4)
+    expect((await graph.profileClosure(derived)).map(String)).toHaveLength(4)
+  })
+
+  test('identifies an unavailable ancestor and does not run partial validation', async () => {
+    const graph = setup()
+    const missing = syntheticObjectId(31)
+    const derived = await profile(graph, 'derived-with-missing-base', [missing])
+    let called = false
+    graph.profiles.register(derived, () => {
+      called = true
+      return []
+    })
+    const content = await graph.core.putValue({ value: 1 })
+    const object = await graph.putObject({ version: 1, profile: derived, content, links: [] })
+
+    expect(await graph.validateObject(object)).toEqual({
+      status: 'unknown-profile',
+      profile: derived,
+      missingProfiles: [missing],
+    })
+    expect(called).toBe(false)
+  })
+
+  test('preserves invalid and unknown facts in a validated relation projection', async () => {
+    const graph = setup()
+    const sourceProfile = await profile(graph, 'source')
+    const targetProfile = await profile(graph, 'target')
+    const relationProfile = await profile(graph, 'relation')
+    graph.profiles.register(sourceProfile, () => [
+      { code: 'SOURCE_INVALID', path: '', message: 'source is invalid' },
+    ])
+    graph.profiles.register(targetProfile, () => [])
+    const targetContent = await graph.core.putValue({ role: 'target' })
+    const target = await graph.putObject({
+      version: 1,
+      profile: targetProfile,
+      content: targetContent,
+      links: [],
+    })
+    const relation = await graph.putRelation({
+      version: 1,
+      profile: relationProfile,
+      target,
+    })
+    const sourceContent = await graph.core.putValue({ role: 'source' })
+    const source = await graph.putObject({
+      version: 1,
+      profile: sourceProfile,
+      content: sourceContent,
+      links: [relation],
+    })
+
+    const [occurrence] = await graph.relationsFrom(source)
+    expect(occurrence?.source.equals(source)).toBe(true)
+    expect(occurrence?.target.equals(target)).toBe(true)
+    expect(occurrence?.validation.source.status).toBe('invalid')
+    expect(occurrence?.validation.relation).toEqual({
+      status: 'unknown-profile',
+      profile: relationProfile,
+      missingProfiles: [relationProfile],
+    })
+    expect(occurrence?.validation.target).toEqual({ status: 'valid', profile: targetProfile })
   })
 
   test('models merge and split as relation occurrences without selecting a result', async () => {

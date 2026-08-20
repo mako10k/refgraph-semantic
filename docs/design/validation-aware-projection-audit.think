@@ -1,0 +1,80 @@
+framework ValidationProjectionAudit:
+  requires problem and decision
+  requires premise and evidence
+  warns pending
+
+domain RefgraphSemantic:
+  description "Profile inheritance-aware validation and projection boundary before access control"
+
+problem P1:
+  "How should refgraph-semantic expose validated relation projections before refgraph-access exists?"
+
+step S1:
+  premise PR1:
+    "The repository is experimental and unreleased, so obsolete Link compatibility APIs must be removed rather than preserved"
+
+step S2:
+  evidence E1:
+    "src/profile-registry.ts resolves validators by exact Profile ObjectID only"
+
+step S3:
+  evidence E2:
+    "src/semantic-graph.ts resolves Profile extends transitively for profileIsA but validateObject and validateRelation do not use that closure"
+
+step S4:
+  evidence E3:
+    "relationsFrom and relationsTo return structural RelationOccurrences without object or relation validation status"
+
+step S5:
+  evidence E4:
+    "Relation attributes and mapping modes are CID-free, while explicit profile, target, content, and attached relation fields remain structural links"
+
+step S6:
+  premise PR2:
+    "A derived Profile cannot be claimed valid against its base contract unless every Profile in its extends closure is known and its applicable validator succeeds"
+
+step S7:
+  premise PR3:
+    "A projection must preserve invalid and unknown occurrences as explicit outcomes instead of silently dropping them or treating structural readability as semantic validity"
+
+step S8:
+  decision D1 based_on P1, PR1, PR2, PR3, PR4, PR5, PR6, PR7, E4:
+    "Replace the compatibility Link surface with Relation-only APIs, resolve Profile closure deterministically, compose validators base-first exactly once, and return validation-aware occurrence projections"
+    annotation rationale:
+      "This establishes the semantic trust boundary without introducing authorization or changing canonical identity"
+
+step S9:
+  decision D2 based_on P1, E1:
+    "Keep exact-profile validation and require every derived Profile validator to repeat all base checks"
+    annotation status:
+      "rejected"
+    annotation rationale:
+      "It permits drift between is-a semantics and validation semantics"
+
+step S10:
+  decision D3 based_on P1, E3:
+    "Return only valid RelationOccurrences from query methods"
+    annotation status:
+      "rejected"
+    annotation rationale:
+      "Silent filtering hides malformed or unknown graph facts and changes query cardinality without evidence"
+
+step S11:
+  premise PR4:
+    "Profile closure order must be deterministic, ancestors must run before descendants, and diamond ancestors must execute once"
+
+step S12:
+  premise PR5:
+    "Unknown exact or ancestor Profiles must prevent a valid result and identify every missing Profile"
+
+step S13:
+  premise PR6:
+    "Runtime registry membership, validator output, and projection status must never enter ObjectID, Relation CID, or canonical bytes"
+
+step S14:
+  premise PR7:
+    "The implementation must not add Principal, Grant, authority, namespace, server, persistent semantic index, automatic repair, or result selection"
+
+step S15:
+  pending PD1:
+    "Maintainer acceptance is required before treating D1 as an accepted design; this audit and its implementation plan remain proposed"

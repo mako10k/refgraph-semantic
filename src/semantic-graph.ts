@@ -20,7 +20,7 @@ import type {
   RelationOccurrence,
   RelationRecord,
   SemanticIndex,
-  SemanticLink,
+  ValidatedRelationOccurrence,
 } from './types.js'
 
 export class SemanticGraph {
@@ -46,16 +46,6 @@ export class SemanticGraph {
     return decodeRelationRecord(await this.core.getValue(id))
   }
 
-  /** Compatibility alias for the v0.1 method name. */
-  async putLink(record: RelationRecord): Promise<CID> {
-    return this.putRelation(record)
-  }
-
-  /** Compatibility alias for the v0.1 method name. */
-  async getLink(id: CID): Promise<RelationRecord> {
-    return this.getRelation(id)
-  }
-
   async putProfileContent(content: ProfileContent): Promise<CID> {
     return this.core.putValue(normalizeProfileContent(content))
   }
@@ -73,35 +63,53 @@ export class SemanticGraph {
   }
 
   async profileIsA(profile: ObjectID, expected: ObjectID): Promise<boolean> {
+    return (await this.profileClosure(profile)).some((candidate) => candidate.equals(expected))
+  }
+
+  async profileClosure(profile: ObjectID): Promise<readonly ObjectID[]> {
     const visiting = new Set<string>()
     const visited = new Set<string>()
-    const walk = async (current: ObjectID): Promise<boolean> => {
-      if (current.equals(expected)) return true
+    const result: ObjectID[] = []
+    const walk = async (current: ObjectID): Promise<void> => {
       const key = current.toString()
       if (visiting.has(key)) throw new SemanticError('PROFILE_CYCLE', `cycle at ${key}`)
-      if (visited.has(key)) return false
+      if (visited.has(key)) return
       visiting.add(key)
       const content = await this.getProfileContent(current)
-      for (const parent of content.extends) if (await walk(parent)) return true
+      for (const parent of content.extends) await walk(parent)
       visiting.delete(key)
       visited.add(key)
-      return false
+      result.push(current)
     }
-    return walk(profile)
+    await walk(profile)
+    return result
   }
 
   async validateObject(id: ObjectID): Promise<ProfileValidationResult> {
     const object = await this.getObject(id)
     const content = await this.core.getValue(object.content)
-    return this.profiles.validate(object.profile, { kind: 'object', object, content })
+    const closure = await this.validationClosure(object.profile)
+    if ('missingProfiles' in closure)
+      return { status: 'unknown-profile', profile: object.profile, ...closure }
+    return this.profiles.validate(object.profile, closure.profiles, {
+      kind: 'object',
+      object,
+      content,
+    })
   }
 
   async validateRelation(id: CID): Promise<ProfileValidationResult> {
     const relation = await this.getRelation(id)
-    return this.profiles.validate(relation.profile, { kind: 'relation', relation })
+    const closure = await this.validationClosure(relation.profile)
+    if ('missingProfiles' in closure)
+      return { status: 'unknown-profile', profile: relation.profile, ...closure }
+    return this.profiles.validate(relation.profile, closure.profiles, {
+      kind: 'relation',
+      relation,
+    })
   }
 
-  async relationsFrom(source: ObjectID): Promise<readonly RelationOccurrence[]> {
+  async relationsFrom(source: ObjectID): Promise<readonly ValidatedRelationOccurrence[]> {
     const object = await this.getObject(source)
     const result = await Promise.all(
       object.links.map(async (relation) => {
@@ -109,10 +117,12 @@ export class SemanticGraph {
         return { source, relation, target: record.target, record }
       }),
     )
-    return result.sort(compareRelationOccurrence)
+    return Promise.all(
+      result.sort(compareRelationOccurrence).map((item) => this.validateOccurrence(item)),
+    )
   }
 
-  async relationsTo(target: ObjectID): Promise<readonly RelationOccurrence[]> {
+  async relationsTo(target: ObjectID): Promise<readonly ValidatedRelationOccurrence[]> {
     const result: RelationOccurrence[] = []
     for (const relationReferrer of await this.core.incoming(target)) {
       let record: RelationRecord
@@ -140,21 +150,8 @@ export class SemanticGraph {
         })
       }
     }
-    return deduplicateOccurrences(result).sort(compareRelationOccurrence)
-  }
-
-  async linksFrom(source: ObjectID): Promise<readonly SemanticLink[]> {
-    return (await this.relationsFrom(source)).map((occurrence) => ({
-      ...occurrence,
-      id: occurrence.relation,
-    }))
-  }
-
-  async linksTo(target: ObjectID): Promise<readonly SemanticLink[]> {
-    return (await this.relationsTo(target)).map((occurrence) => ({
-      ...occurrence,
-      id: occurrence.relation,
-    }))
+    const occurrences = deduplicateOccurrences(result).sort(compareRelationOccurrence)
+    return Promise.all(occurrences.map((item) => this.validateOccurrence(item)))
   }
 
   async objectsDerivedFrom(
@@ -171,10 +168,6 @@ export class SemanticGraph {
 
   async query(query: Query): Promise<readonly RelationOccurrence[] | readonly ObjectID[]> {
     switch (query.type) {
-      case 'links-from':
-        return this.linksFrom(query.object)
-      case 'links-to':
-        return this.linksTo(query.object)
       case 'relations-from':
         return this.relationsFrom(query.object)
       case 'relations-to':
@@ -187,6 +180,52 @@ export class SemanticGraph {
   async rebuildSemanticIndex(): Promise<void> {
     await this.core.rebuildIndex()
     await this.semanticIndex?.rebuild()
+  }
+
+  private async validationClosure(
+    profile: ObjectID,
+  ): Promise<
+    { readonly profiles: readonly ObjectID[] } | { readonly missingProfiles: readonly ObjectID[] }
+  > {
+    const visiting = new Set<string>()
+    const visited = new Set<string>()
+    const profiles: ObjectID[] = []
+    const missing = new Map<string, ObjectID>()
+    const walk = async (current: ObjectID): Promise<void> => {
+      const key = current.toString()
+      if (visiting.has(key)) throw new SemanticError('PROFILE_CYCLE', `cycle at ${key}`)
+      if (visited.has(key)) return
+      visiting.add(key)
+      let content: ProfileContent
+      try {
+        content = await this.getProfileContent(current)
+      } catch (error) {
+        if (!(error instanceof SemanticError) || error.code !== 'UNKNOWN_PROFILE') throw error
+        missing.set(key, current)
+        visiting.delete(key)
+        visited.add(key)
+        return
+      }
+      for (const parent of content.extends) await walk(parent)
+      visiting.delete(key)
+      visited.add(key)
+      profiles.push(current)
+    }
+    await walk(profile)
+    return missing.size === 0
+      ? { profiles }
+      : { missingProfiles: [...missing.values()].sort(compareObjectId) }
+  }
+
+  private async validateOccurrence(
+    occurrence: RelationOccurrence,
+  ): Promise<ValidatedRelationOccurrence> {
+    const [source, relation, target] = await Promise.all([
+      this.validateObject(occurrence.source),
+      this.validateRelation(occurrence.relation),
+      this.validateObject(occurrence.target),
+    ])
+    return { ...occurrence, validation: { source, relation, target } }
   }
 }
 
@@ -203,6 +242,10 @@ function deduplicateOccurrences(occurrences: readonly RelationOccurrence[]): Rel
 
 function deduplicateObjects(objects: readonly ObjectID[]): ObjectID[] {
   return [...new Map(objects.map((id) => [id.toString(), id])).values()]
+}
+
+function compareObjectId(a: ObjectID, b: ObjectID): number {
+  return a.toString().localeCompare(b.toString())
 }
 
 function compareRelationOccurrence(a: RelationOccurrence, b: RelationOccurrence): number {

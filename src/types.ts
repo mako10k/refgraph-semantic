@@ -34,9 +34,6 @@ export interface RelationRecord {
   readonly attributes?: CidFreeIpldValue
 }
 
-/** Compatibility alias for the v0.1 LinkRecord name. */
-export type LinkRecord = RelationRecord
-
 export interface ProfileContent {
   readonly kind: 'refgraph-semantic/profile'
   readonly version: 1
@@ -51,9 +48,12 @@ export interface RelationOccurrence {
   readonly record: RelationRecord
 }
 
-/** Compatibility view for the v0.1 SemanticLink name and id field. */
-export interface SemanticLink extends RelationOccurrence {
-  readonly id: CID
+export interface ValidatedRelationOccurrence extends RelationOccurrence {
+  readonly validation: {
+    readonly source: ProfileValidationResult
+    readonly relation: ProfileValidationResult
+    readonly target: ProfileValidationResult
+  }
 }
 
 export type ProfileValidationInput =
@@ -66,20 +66,26 @@ export interface ValidationDiagnostic {
   readonly message: string
 }
 
+export interface ProfileValidationDiagnostic extends ValidationDiagnostic {
+  readonly validatorProfile: ObjectID
+}
+
 export type ProfileValidator = (input: ProfileValidationInput) => readonly ValidationDiagnostic[]
 
 export type ProfileValidationResult =
   | { readonly status: 'valid'; readonly profile: ObjectID }
-  | { readonly status: 'unknown-profile'; readonly profile: ObjectID }
+  | {
+      readonly status: 'unknown-profile'
+      readonly profile: ObjectID
+      readonly missingProfiles: readonly ObjectID[]
+    }
   | {
       readonly status: 'invalid'
       readonly profile: ObjectID
-      readonly diagnostics: readonly ValidationDiagnostic[]
+      readonly diagnostics: readonly ProfileValidationDiagnostic[]
     }
 
 export type Query =
-  | { readonly type: 'links-from'; readonly object: ObjectID }
-  | { readonly type: 'links-to'; readonly object: ObjectID }
   | { readonly type: 'relations-from'; readonly object: ObjectID }
   | { readonly type: 'relations-to'; readonly object: ObjectID }
   | {

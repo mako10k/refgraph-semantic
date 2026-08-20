@@ -42,8 +42,7 @@ RelationRecord {
 
 The Object attaching a RelationRecord is its source. The semantic edge returned by queries is
 `RelationOccurrence = (source ObjectID, relation CID, target ObjectID)`. Adding `source` to the
-record would duplicate and potentially contradict that canonical fact. `LinkRecord` and
-`SemanticLink` remain compatibility names for the initial v0.1 surface, not additional entities.
+record would duplicate and potentially contradict that canonical fact.
 
 Relation attributes and mapping modes reject CIDs recursively. Because core treats every DAG-CBOR
 CID as a structural edge, CID-bearing references must be introduced only through explicit semantic
@@ -52,24 +51,26 @@ schema fields.
 ## Profiles
 
 A profile is ordinary Object content whose immutable payload has kind
-`refgraph-semantic/profile`, a name, and a sorted unique `extends` list. `profileIsA` walks that list
-transitively with visited and active sets, so malformed cycles fail rather than recurse forever.
+`refgraph-semantic/profile`, a name, and a sorted unique `extends` list. `profileClosure` walks that
+list in deterministic ancestor-before-descendant order, deduplicates diamond ancestors, and fails
+on cycles. `profileIsA` is derived from that closure.
 Profile identity and bootstrapping policy are deployment/fixture concerns; there is no persisted
 profile registry in this layer.
 
-Executable validators live in a runtime-only `ProfileRegistry`. Validation returns `valid`,
-`invalid` with sorted stable diagnostics, or `unknown-profile`. A structurally readable Object or
-Relation with an unknown Profile is not described as validated. Adding a validator can change a
-validation result but cannot change stored bytes, ObjectID, or Relation CID.
+Executable validators live in a runtime-only `ProfileRegistry`. Every validator in the closure runs
+base-first exactly once. Validation returns `valid`, `invalid` with stable diagnostics attributed to
+the validator Profile, or `unknown-profile` with all discoverable missing Profiles. No validator is
+run when the closure or registry is incomplete. Adding a validator can change a validation result
+but cannot change stored bytes, ObjectID, or Relation CID.
 
 `Seal`, `Transformation`, and `Selector` can be modeled by profiles and content. They are not engine
 entities. In particular, `revision-of` is a relation profile extending `derived-from`.
 
 ## Derivation direction
 
-Canonical derivation points from a derived Object through its attached `derived-from` LinkRecord to
+Canonical derivation points from a derived Object through its attached `derived-from` RelationRecord to
 the parent Object. The reverse Parent -> Derived view is computed from core `incoming()` edges and
-then filtered twice: the candidate must decode as a LinkRecord targeting the parent, and each
+then filtered twice: the candidate must decode as a RelationRecord targeting the parent, and each
 referrer must decode as an ObjectRecord that actually attaches that link. Relation profile
 specialization is checked afterward.
 

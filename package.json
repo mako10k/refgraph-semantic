@@ -1,7 +1,7 @@
 {
   "name": "@mako10k/refgraph-semantic",
   "version": "0.1.0",
-  "description": "Profile-driven semantic Object and Link layer for refgraph-core",
+  "description": "Profile-driven semantic Object and Relation layer for refgraph-core",
   "type": "module",
   "license": "MIT",
   "engines": {
