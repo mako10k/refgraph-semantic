@@ -22,6 +22,47 @@ if (typeof SemanticError !== 'function') throw new Error('SemanticError runtime 
 if (typeof objectId !== 'function') throw new Error('objectId runtime export is missing')
 EOF
 
+cat > query-contract.mts <<'EOF'
+import {
+  type ObjectID,
+  type Query,
+  type SemanticGraph,
+} from '@mako10k/refgraph-semantic'
+
+declare const graph: SemanticGraph
+declare const object: ObjectID
+declare const query: Query
+
+async function checkQueryTypes(): Promise<void> {
+  const from = await graph.query({ type: 'relations-from', object })
+  from[0]?.validation.source
+
+  const to = await graph.query({ type: 'relations-to', object })
+  to[0]?.validation.target
+
+  const derived = await graph.query({
+    type: 'objects-derived-from',
+    object,
+    derivedFromProfile: object,
+  })
+  derived[0]?.equals(object)
+
+  const general = await graph.query(query)
+  const first = general[0]
+  if (first && 'relation' in first) first.validation.relation
+}
+
+void checkQueryTypes
+EOF
+"$package_root/node_modules/.bin/tsc" \
+  --noEmit \
+  --strict \
+  --target ES2022 \
+  --module NodeNext \
+  --moduleResolution NodeNext \
+  --skipLibCheck \
+  query-contract.mts
+
 installed_root="$consumer_root/node_modules/@mako10k/refgraph-semantic"
 test -f "$installed_root/dist/index.js"
 test -f "$installed_root/dist/index.d.ts"

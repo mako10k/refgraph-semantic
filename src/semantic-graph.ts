@@ -166,7 +166,14 @@ export class SemanticGraph {
     return deduplicateObjects(matches).sort((a, b) => a.toString().localeCompare(b.toString()))
   }
 
-  async query(query: Query): Promise<readonly RelationOccurrence[] | readonly ObjectID[]> {
+  async query(
+    query: Extract<Query, { readonly type: 'relations-from' | 'relations-to' }>,
+  ): Promise<readonly ValidatedRelationOccurrence[]>
+  async query(
+    query: Extract<Query, { readonly type: 'objects-derived-from' }>,
+  ): Promise<readonly ObjectID[]>
+  async query(query: Query): Promise<readonly ValidatedRelationOccurrence[] | readonly ObjectID[]>
+  async query(query: Query): Promise<readonly ValidatedRelationOccurrence[] | readonly ObjectID[]> {
     switch (query.type) {
       case 'relations-from':
         return this.relationsFrom(query.object)
